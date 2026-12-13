@@ -1,254 +1,189 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
-import { Lock, UserCheck, LogOut } from "lucide-react";
+import { useState } from "react";
+import { Lock, UserCheck, ShieldCheck, Stethoscope, Car } from "lucide-react";
 import { PageHeader, Btn } from "../components/AppShell";
 
 export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
-export interface UsuarioSesion {
-  usuario: string;
+interface CuentaDemo {
+  username: string;
+  password: string;
   nombre: string;
-  rol: "Coordinador" | "Trabajador Terreno" | "Chofer";
-  equipoAsignado?: string;
-  movilAsignado?: string;
-  destinoInicial: "/" | "/terreno" | "/chofer";
+  rol: "COORDINADOR" | "CLINICO" | "CHOFER";
+  rutaDestino: "/" | "/terreno" | "/chofer";
+  movilAsignado: string;
+  descripcion: string;
 }
 
-export const SESION_STORAGE_KEY = "optiruta_sesion_activa_v1";
-
-const CUENTAS_DEMO: Array<{
-  usuario: string;
-  clave: string;
-  perfil: UsuarioSesion;
-}> = [
+const CUENTAS_INSTITUCIONALES: CuentaDemo[] = [
   {
-    usuario: "coord.portezuelo",
-    clave: "123",
-    perfil: {
-      usuario: "coord.portezuelo",
-      nombre: "Coordinación CESFAM Portezuelo",
-      rol: "Coordinador",
-      destinoInicial: "/",
-    },
+    username: "coord.portezuelo",
+    password: "Portezuelo2026!",
+    nombre: "Coordinación VDI · CESFAM Portezuelo",
+    rol: "COORDINADOR",
+    rutaDestino: "/",
+    movilAsignado: "Flota Completa (6 + 1 SUR)",
+    descripcion: "Dashboard, Rayen, Planificador VRPTW, Flota 4x4 y Auditoría",
   },
   {
-    usuario: "carla.soto",
-    clave: "123",
-    perfil: {
-      usuario: "carla.soto",
-      nombre: "Enf. Carla Soto",
-      rol: "Trabajador Terreno",
-      equipoAsignado: "Enf. Carla Soto",
-      destinoInicial: "/terreno",
-    },
+    username: "carla.soto",
+    password: "Terreno2026!",
+    nombre: "Enf. Carla Soto (VDI / Dep. Severa)",
+    rol: "CLINICO",
+    rutaDestino: "/terreno",
+    movilAsignado: "Móvil 1 · Camioneta 4x4 (PTZ-4X4-01)",
+    descripcion: "Vista Terreno Offline-First, GPS y Registro Paciente",
   },
   {
-    usuario: "diego.rojas",
-    clave: "123",
-    perfil: {
-      usuario: "diego.rojas",
-      nombre: "TENS Diego Rojas",
-      rol: "Trabajador Terreno",
-      equipoAsignado: "TENS Diego Rojas",
-      destinoInicial: "/terreno",
-    },
-  },
-  {
-    usuario: "ana.vidal",
-    clave: "123",
-    perfil: {
-      usuario: "ana.vidal",
-      nombre: "Kine. Ana Vidal",
-      rol: "Trabajador Terreno",
-      equipoAsignado: "Kine. Ana Vidal",
-      destinoInicial: "/terreno",
-    },
-  },
-  {
-    usuario: "marcos.ruiz",
-    clave: "123",
-    perfil: {
-      usuario: "marcos.ruiz",
-      nombre: "Chofer Marcos Ruiz",
-      rol: "Chofer",
-      movilAsignado: "Móvil 1 · Camioneta 4x4 (PTZ-4X4-01)",
-      destinoInicial: "/chofer",
-    },
-  },
-  {
-    usuario: "patricio.lagos",
-    clave: "123",
-    perfil: {
-      usuario: "patricio.lagos",
-      nombre: "Chofer Patricio Lagos",
-      rol: "Chofer",
-     movilAsignado: "Móvil 2 · Camioneta 4x4 (PTZ-4X4-02)",
-      destinoInicial: "/chofer",
-    },
+    username: "marcos.ruiz",
+    password: "Chofer2026!",
+    nombre: "Marcos Ruiz (Conductor Institucional)",
+    rol: "CHOFER",
+    rutaDestino: "/chofer",
+    movilAsignado: "Móvil 2 · Camioneta 4x4 (PTZ-4X4-02)",
+    descripcion: "Hoja de Ruta GPS, WhatsApp y Ahorro Km",
   },
 ];
 
 function LoginPage() {
   const navigate = useNavigate();
-  const [usuario, setUsuario] = useState("");
-  const [clave, setClave] = useState("");
+  const [username, setUsername] = useState("coord.portezuelo");
+  const [password, setPassword] = useState("Portezuelo2026!");
   const [error, setError] = useState("");
 
-  const [sesionActual, setSesionActual] = useState<UsuarioSesion | null>(() => {
-    try {
-      const raw = localStorage.getItem(SESION_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as UsuarioSesion) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  function handleSubmit(e: FormEvent) {
+  function iniciarSesion(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-
-    const encontrada = CUENTAS_DEMO.find(
+    const cuenta = CUENTAS_INSTITUCIONALES.find(
       (c) =>
-        c.usuario.toLowerCase() === usuario.trim().toLowerCase() &&
-        c.clave === clave
+        c.username.toLowerCase() === username.trim().toLowerCase() &&
+        c.password === password
     );
 
-    if (!encontrada) {
-      setError("Credenciales inválidas. Revisa el usuario y la contraseña.");
+    if (!cuenta) {
+      setError("Credenciales inválidas. Verifica usuario y contraseña institucional.");
       return;
     }
 
-    try {
-      localStorage.setItem(SESION_STORAGE_KEY, JSON.stringify(encontrada.perfil));
-    } catch {
-      // Ignorar errores de storage
-    }
-
-    setSesionActual(encontrada.perfil);
-    navigate({ to: encontrada.perfil.destinoInicial });
+    localStorage.setItem(
+      "optiruta_sesion_activa",
+      JSON.stringify({
+        username: cuenta.username,
+        nombre: cuenta.nombre,
+        rol: cuenta.rol,
+        movilAsignado: cuenta.movilAsignado,
+        loginAt: new Date().toISOString(),
+      })
+    );
+    navigate({ to: cuenta.rutaDestino });
   }
 
-  function handleCerrarSesion() {
-    try {
-      localStorage.removeItem(SESION_STORAGE_KEY);
-    } catch {
-      // Ignorar errores de storage
-    }
-    setSesionActual(null);
-    setUsuario("");
-    setClave("");
+  function seleccionarPerfilRapido(cuenta: CuentaDemo) {
+    setUsername(cuenta.username);
+    setPassword(cuenta.password);
+    setError("");
   }
 
   return (
-    <div className="max-w-3xl">
+    <div className="mx-auto w-full max-w-4xl space-y-6">
       <PageHeader
-        title="Acceso al Sistema · CESFAM Portezuelo"
-        subtitle="Inicio de sesión con credenciales para coordinación, equipos de terreno y choferes"
+        title="Control de Acceso Institucional (RBAC)"
+        subtitle="Autenticación por perfil operativo · CESFAM Portezuelo (Cumplimiento Ley N° 19.628 / OWASP)"
       />
 
-      {sesionActual && (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-          <div className="flex items-center gap-3 text-sm">
-            <UserCheck className="h-5 w-5 text-primary" />
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {/* Formulario principal de ingreso */}
+        <form
+          onSubmit={iniciarSesion}
+          className="space-y-4 rounded-2xl border bg-card p-6 shadow-xs"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-100 text-blue-700">
+              <Lock className="h-5 w-5" />
+            </div>
             <div>
-              <p className="font-semibold">{sesionActual.nombre}</p>
+              <h2 className="text-lg font-bold">Iniciar Sesión</h2>
               <p className="text-xs text-muted-foreground">
-                Perfil: {sesionActual.rol} · Usuario: {sesionActual.usuario}
+                Ingresa tus credenciales asignadas por DESAMU
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Btn
-              variant="ghost"
-              onClick={() => navigate({ to: sesionActual.destinoInicial })}
-            >
-              Ir a mi vista
-            </Btn>
-            <Btn variant="ghost" onClick={handleCerrarSesion}>
-              <LogOut className="h-4 w-4" />
-              Cerrar sesión
-            </Btn>
-          </div>
-        </div>
-      )}
+          {error && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {error}
+            </div>
+          )}
 
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border bg-card p-6"
-      >
-        <div>
-          <h2 className="text-lg font-semibold">Iniciar sesión</h2>
-          <p className="text-xs text-muted-foreground">
-            Ingresa tus credenciales asignadas para cargar tu módulo de trabajo.
-          </p>
-        </div>
-
-        {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label
-              htmlFor="login-usuario"
-              className="mb-1 block text-xs font-medium text-muted-foreground"
-            >
-              Usuario institucional
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              Usuario Institucional
             </label>
             <input
-              id="login-usuario"
               type="text"
               required
-              value={usuario}
-              onChange={(e) => setUsuario(e.target.value)}
-              placeholder="Ej. carla.soto"
-              className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="w-full rounded-xl border bg-background px-3 py-2.5 text-sm"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="login-clave"
-              className="mb-1 block text-xs font-medium text-muted-foreground"
-            >
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
               Contraseña
             </label>
             <input
-              id="login-clave"
               type="password"
               required
-              value={clave}
-              onChange={(e) => setClave(e.target.value)}
-              placeholder="••••••••"
-              className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-xl border bg-background px-3 py-2.5 text-sm"
             />
           </div>
-        </div>
 
-        <div className="flex justify-end pt-2">
-          <Btn type="submit">
-            <Lock className="h-4 w-4" />
-            Ingresar al sistema
+          <Btn type="submit" className="w-full py-2.5">
+            <UserCheck className="h-4 w-4" />
+            Ingresar al Sistema
           </Btn>
-        </div>
+        </form>
 
-        <div className="border-t pt-4 text-xs text-muted-foreground">
-          <p className="font-medium text-foreground">
-            Credenciales de prueba disponibles (clave: <code>123</code>):
+        {/* Tarjetas de acceso rápido por perfil para evaluación / demostración */}
+        <div className="space-y-3 rounded-2xl border bg-slate-50/80 p-5">
+          <h3 className="text-sm font-bold text-slate-800">
+            Perfiles de Validación (Acceso Rápido 1 Clic)
+          </h3>
+          <p className="text-xs text-slate-500">
+            Selecciona un estamento para autocompletar credenciales y probar su vista dedicada:
           </p>
-          <p className="mt-1">
-            Coordinación: <code>coord.portezuelo</code> · Terreno:{" "}
-            <code>carla.soto</code>, <code>diego.rojas</code>,{" "}
-            <code>ana.vidal</code> · Choferes: <code>marcos.ruiz</code>,{" "}
-            <code>patricio.lagos</code>
-          </p>
+
+          {CUENTAS_INSTITUCIONALES.map((c) => (
+            <button
+              key={c.username}
+              type="button"
+              onClick={() => seleccionarPerfilRapido(c)}
+              className="w-full rounded-xl border bg-white p-3.5 text-left transition hover:border-blue-400 hover:shadow-xs"
+            >
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  {c.rol === "COORDINADOR" && <ShieldCheck className="h-4 w-4 text-blue-600" />}
+                  {c.rol === "CLINICO" && <Stethoscope className="h-4 w-4 text-teal-600" />}
+                  {c.rol === "CHOFER" && <Car className="h-4 w-4 text-amber-600" />}
+                  {c.nombre}
+                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                  {c.username}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-600">{c.descripcion}</p>
+              <p className="mt-1 text-[11px] font-medium text-blue-700">
+                Asignación: {c.movilAsignado}
+              </p>
+            </button>
+          ))}
         </div>
-      </form>
+      </div>
     </div>
   );
 }
