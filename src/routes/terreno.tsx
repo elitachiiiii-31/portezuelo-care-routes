@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Clock,
   MessageCircle,
+  AlertTriangle,
 } from "lucide-react";
 import { PageHeader, Btn } from "../components/AppShell";
 import {
@@ -39,6 +40,7 @@ interface TareaTrabajador {
   paciente: string;
   telefono: string;
   sector: string;
+  dificilAcceso?: boolean;
   equipo: string;
   referencia: string;
   reqClinico: string;
@@ -50,39 +52,46 @@ interface TareaTrabajador {
 }
 
 const EQUIPOS_DISPONIBLES = [
-  "Enf. Carla Soto",
-  "TENS Diego Rojas",
-  "Kine. Ana Vidal",
+  "Enf. Carla Soto (VDI / Dep. Severa)",
+  "TENS Diego Rojas (Postas PSR)",
+  "Kine. Ana Vidal (Motor-Respiratorio)",
+  "T. Social / Psicología VDI",
 ];
 
+// Sectores oficiales según mapa municipal de Portezuelo (SAI MU224T0001547)
 const SECTORES_PORTEZUELO = [
-  "Portezuelo Urbano",
-  "Capellanía",
-  "Trancoyán",
-  "Llahuecuy",
-  "Orilla de Itata",
-  "Chudal",
-  "Buenos Aires",
-  "Tauco",
-  "Cucha Cucha",
-  "Llahuen Bajo",
+  { nombre: "Portezuelo Urbano", dificilAcceso: false },
+  { nombre: "PSR Capellanía (Ronda Mar/Mié)", dificilAcceso: false },
+  { nombre: "PSR Cucha Cox (Ronda Mié/Jue)", dificilAcceso: false },
+  { nombre: "Cuchacucha", dificilAcceso: false },
+  { nombre: "Buenos Aires", dificilAcceso: false },
+  { nombre: "Llahuen Bajo / Alto", dificilAcceso: false },
+  { nombre: "Chudal (Camino Difícil · 4x4)", dificilAcceso: true },
+  { nombre: "Llahuecuy (Camino Difícil · 4x4)", dificilAcceso: true },
+  { nombre: "Trancoyán (Camino Difícil · 4x4)", dificilAcceso: true },
+  { nombre: "Piedras Blancas (Camino Difícil · 4x4)", dificilAcceso: true },
+  { nombre: "Membrillar (Camino Difícil · 4x4)", dificilAcceso: true },
+  { nombre: "Cabrería / Panguilemu (Camino Difícil · 4x4)", dificilAcceso: true },
+  { nombre: "Los Maquis / La Quebrada (Camino Difícil · 4x4)", dificilAcceso: true },
+  { nombre: "Rincomavida / Ororital (Camino Difícil · 4x4)", dificilAcceso: true },
 ];
 
-const STORAGE_ESTADOS_KEY = "optiruta_terreno_estados_v1";
-const STORAGE_COLA_VISITAS_KEY = "optiruta_terreno_cola_visitas_v1";
-const STORAGE_COLA_PACIENTES_KEY = "optiruta_terreno_cola_pacientes_v1";
-const STORAGE_CONFIRMACIONES = "optiruta_confirmaciones_paciente_v1";
+const STORAGE_ESTADOS_KEY = "optiruta_terreno_estados_v2";
+const STORAGE_COLA_VISITAS_KEY = "optiruta_terreno_cola_visitas_v2";
+const STORAGE_COLA_PACIENTES_KEY = "optiruta_terreno_cola_pacientes_v2";
+const STORAGE_CONFIRMACIONES = "optiruta_confirmaciones_paciente_v2";
 
 const TAREAS_INICIALES: TareaTrabajador[] = [
   {
     id: "v-1",
-    hora: "08:00",
+    hora: "08:30",
     paciente: "Rosa Henríquez",
     telefono: "56981234567",
     sector: "Portezuelo Urbano",
-    equipo: "Enf. Carla Soto",
+    dificilAcceso: false,
+    equipo: "Enf. Carla Soto (VDI / Dep. Severa)",
     referencia: "Pasaje cercano a plaza, casa reja blanca",
-    reqClinico: "Curación avanzada y control signos vitales",
+    reqClinico: "VDI Dependencia Severa · Curación avanzada y signos vitales",
     lat: -36.533,
     lng: -72.438,
     estado: "Pendiente",
@@ -90,27 +99,29 @@ const TAREAS_INICIALES: TareaTrabajador[] = [
   },
   {
     id: "v-2",
-    hora: "08:30",
+    hora: "09:15",
     paciente: "Luis Cartes",
     telefono: "56983456789",
-    sector: "Cucha Cucha",
-    equipo: "TENS Diego Rojas",
-    referencia: "Camino rural Cucha Cucha, portón verde tras curva",
-    reqClinico: "Control presión arterial y apoyo movilización",
-    lat: -36.551,
-    lng: -72.462,
+    sector: "PSR Cucha Cox (Ronda Mié/Jue)",
+    dificilAcceso: false,
+    equipo: "TENS Diego Rojas (Postas PSR)",
+    referencia: "Camino a Posta Rural Cucha Cox, portón verde tras curva",
+    reqClinico: "VDI Integral · Control presión arterial y apoyo movilización",
+    lat: -36.589,
+    lng: -72.411,
     estado: "En ruta",
     confirmacion: "Pendiente aviso",
   },
   {
     id: "v-3",
-    hora: "09:00",
+    hora: "10:00",
     paciente: "Ernestina Sáez",
     telefono: "56985678901",
-    sector: "Llahuecuy",
-    equipo: "Kine. Ana Vidal",
-    referencia: "Sector Llahuecuy, segunda casa después del puente",
-    reqClinico: "Rehabilitación respiratoria y motora",
+    sector: "Llahuecuy (Camino Difícil · 4x4)",
+    dificilAcceso: true,
+    equipo: "Kine. Ana Vidal (Motor-Respiratorio)",
+    referencia: "Sector Llahuecuy (zona amarilla), segunda casa pasado el puente",
+    reqClinico: "Cuidados Paliativos Universales · Rehabilitación respiratoria",
     lat: -36.518,
     lng: -72.475,
     estado: "Completada",
@@ -118,13 +129,14 @@ const TAREAS_INICIALES: TareaTrabajador[] = [
   },
   {
     id: "v-4",
-    hora: "09:30",
+    hora: "10:45",
     paciente: "Héctor Muñoz",
     telefono: "56982345678",
     sector: "Buenos Aires",
-    equipo: "Enf. Carla Soto",
+    dificilAcceso: false,
+    equipo: "Enf. Carla Soto (VDI / Dep. Severa)",
     referencia: "Sector Buenos Aires km 3, casa madera junto a nogal",
-    reqClinico: "Administración tratamiento endovenoso",
+    reqClinico: "VDI Dependencia Severa · Administración tratamiento",
     lat: -36.542,
     lng: -72.419,
     estado: "Completada",
@@ -132,27 +144,29 @@ const TAREAS_INICIALES: TareaTrabajador[] = [
   },
   {
     id: "v-5",
-    hora: "10:00",
+    hora: "11:15",
     paciente: "Marta Fuentealba",
     telefono: "56984567890",
-    sector: "Chudal",
-    equipo: "TENS Diego Rojas",
-    referencia: "Camino a Chudal, frente a posta rural antigua",
-    reqClinico: "Control glicemia capilar y entrega insumos",
-    lat: -36.509,
-    lng: -72.411,
+    sector: "Chudal (Camino Difícil · 4x4)",
+    dificilAcceso: true,
+    equipo: "TENS Diego Rojas (Postas PSR)",
+    referencia: "Ruta N-620 hacia Chudal (zona amarilla), frente a cruce antiguo",
+    reqClinico: "VDI Integral · Control glicemia capilar y entrega insumos",
+    lat: -36.551,
+    lng: -72.482,
     estado: "Pendiente",
     confirmacion: "Confirmada",
   },
   {
     id: "v-6",
-    hora: "10:30",
+    hora: "12:00",
     paciente: "Juan Riquelme",
     telefono: "56986789012",
-    sector: "Tauco",
-    equipo: "Kine. Ana Vidal",
-    referencia: "Sector Tauco alto, portón metálico gris",
-    reqClinico: "Kinesioterapia motora post-operatoria",
+    sector: "Trancoyán (Camino Difícil · 4x4)",
+    dificilAcceso: true,
+    equipo: "Kine. Ana Vidal (Motor-Respiratorio)",
+    referencia: "Sector Trancoyán alto (zona amarilla), portón metálico gris",
+    reqClinico: "VDI Dependencia Severa · Kinesioterapia motora",
     lat: -36.564,
     lng: -72.445,
     estado: "En visita",
@@ -186,7 +200,7 @@ function normalizarTareasDesdeRuta(data: unknown): TareaTrabajador[] {
 
     return {
       id: (obj.id as string | number) ?? `visita-${idx + 1}`,
-      hora: String(obj.hora ?? obj.ventana_inicio ?? "08:30"),
+      hora: String(obj.hora ?? obj.ventana_inicio ?? "09:00"),
       paciente: String(
         obj.paciente ??
           obj.paciente_nombre ??
@@ -195,6 +209,7 @@ function normalizarTareasDesdeRuta(data: unknown): TareaTrabajador[] {
       ),
       telefono: String(obj.telefono ?? "56981234567"),
       sector: String(obj.sector ?? obj.sector_comunal ?? "Portezuelo Urbano"),
+      dificilAcceso: Boolean(obj.es_dificil_acceso ?? false),
       equipo: String(
         obj.equipo ??
           obj.equipo_asignado ??
@@ -210,7 +225,7 @@ function normalizarTareasDesdeRuta(data: unknown): TareaTrabajador[] {
       reqClinico: String(
         obj.req_clinico ??
           obj.requerimiento ??
-          "Atención hospitalización domiciliaria"
+          "Visita Domiciliaria Integral (VDI)"
       ),
       lat: typeof obj.lat === "number" ? obj.lat : undefined,
       lng: typeof obj.lng === "number" ? obj.lng : undefined,
@@ -252,10 +267,10 @@ function VistaTerrenoPage() {
   const [run, setRun] = useState("");
   const [nombreCompleto, setNombreCompleto] = useState("");
   const [fichaClinica, setFichaClinica] = useState("");
-  const [sector, setSector] = useState(SECTORES_PORTEZUELO[1]);
+  const [sector, setSector] = useState(SECTORES_PORTEZUELO[1].nombre);
   const [referenciaAcceso, setReferenciaAcceso] = useState("");
   const [telefonoCuidador, setTelefonoCuidador] = useState("");
-  const [reqClinico, setReqClinico] = useState("Curación / Control domiciliario");
+  const [reqClinico, setReqClinico] = useState("VDI Dependencia Severa · Control domiciliario");
   const [latitud, setLatitud] = useState<number | null>(null);
   const [longitud, setLongitud] = useState<number | null>(null);
   const [obteniendoGps, setObteniendoGps] = useState(false);
@@ -316,7 +331,7 @@ function VistaTerrenoPage() {
       });
       setTareas(combinadas);
     } catch {
-      setMensaje("Modo terreno activo con ruta cargada en memoria local.");
+      setMensaje("Modo terreno activo con ruta VDI cargada en memoria local.");
     } finally {
       setCargando(false);
     }
@@ -371,11 +386,11 @@ function VistaTerrenoPage() {
 
     try {
       await actualizarEstadoVisitaAPI(payload);
-      setMensaje(`Visita de ${tarea.paciente} actualizada a "${nuevoEstado}".`);
+      setMensaje(`Visita VDI de ${tarea.paciente} actualizada a "${nuevoEstado}".`);
     } catch {
       setColaVisitas((prev) => [...prev, payload]);
       setMensaje(
-        `Registrado localmente para ${tarea.paciente} ("${nuevoEstado}"). Se sincronizará con el servidor al reconectar.`
+        `Guardado en cola offline para ${tarea.paciente} ("${nuevoEstado}"). Se sincronizará al recuperar cobertura.`
       );
     }
   }
@@ -487,7 +502,7 @@ function VistaTerrenoPage() {
 
   function construirLinkWhatsApp(tarea: TareaTrabajador) {
     const texto = encodeURIComponent(
-      `Hola ${tarea.paciente}, le escribimos de CESFAM Portezuelo. Hoy está programada su visita domiciliaria cerca de las ${tarea.hora} hrs (${tarea.sector}). ¿Confirma que estará en casa?`
+      `Hola ${tarea.paciente}, le escribimos de CESFAM Portezuelo. Hoy está programada su Visita Domiciliaria Integral cerca de las ${tarea.hora} hrs (${tarea.sector}). ¿Confirma que estará en casa?`
     );
     return `https://wa.me/${tarea.telefono}?text=${texto}`;
   }
@@ -495,10 +510,10 @@ function VistaTerrenoPage() {
   const totalPendientesCola = colaVisitas.length + colaPacientes.length;
 
   return (
-    <div className="max-w-5xl">
+    <div className="mx-auto w-full max-w-5xl">
       <PageHeader
-        title="Vista Terreno · Equipos Clínicos"
-        subtitle="Ruta optimizada asignada por profesional, control de visitas en vivo y registro domiciliario"
+        title="Vista Terreno · Equipos Clínicos VDI"
+        subtitle="Ruta optimizada por profesional, alertas de camino difícil (4x4) y registro offline"
         action={
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -529,13 +544,14 @@ function VistaTerrenoPage() {
         }
       />
 
-      <div className="mb-6 grid grid-cols-1 gap-4 rounded-xl border bg-card p-4 md:grid-cols-3 md:items-end">
+      {/* Panel adaptable: 1 col en móvil, 2 cols en tablet, 3 cols en escritorio */}
+      <div className="mb-6 grid grid-cols-1 gap-4 rounded-xl border bg-card p-4 md:grid-cols-2 lg:grid-cols-3 lg:items-end">
         <div>
           <label
             htmlFor="trabajador-select"
             className="mb-1.5 block text-xs font-medium text-muted-foreground"
           >
-            Trabajador / Equipo clínico
+            Profesional / Equipo clínico VDI
           </label>
           <select
             id="trabajador-select"
@@ -551,38 +567,38 @@ function VistaTerrenoPage() {
           </select>
         </div>
 
-        <div className="flex items-center gap-4 text-sm">
-          <div className="rounded-lg border bg-background px-3 py-2">
-            <span className="block text-xs text-muted-foreground">Asignadas</span>
-            <span className="text-lg font-semibold">{resumenEquipo.total}</span>
+        <div className="grid grid-cols-3 gap-2 text-center text-sm">
+          <div className="rounded-lg border bg-background px-2 py-2">
+            <span className="block text-[11px] text-muted-foreground">Asignadas</span>
+            <span className="text-base font-semibold">{resumenEquipo.total}</span>
           </div>
-          <div className="rounded-lg border bg-background px-3 py-2">
-            <span className="block text-xs text-muted-foreground">Pendientes</span>
-            <span className="text-lg font-semibold">
+          <div className="rounded-lg border bg-background px-2 py-2">
+            <span className="block text-[11px] text-muted-foreground">Pendientes</span>
+            <span className="text-base font-semibold">
               {resumenEquipo.pendientes}
             </span>
           </div>
-          <div className="rounded-lg border bg-background px-3 py-2">
-            <span className="block text-xs text-muted-foreground">Completadas</span>
-            <span className="text-lg font-semibold">
+          <div className="rounded-lg border bg-background px-2 py-2">
+            <span className="block text-[11px] text-muted-foreground">Completadas</span>
+            <span className="text-base font-semibold">
               {resumenEquipo.completadas}
             </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 md:justify-end">
+        <div className="grid grid-cols-2 gap-2 md:col-span-2 lg:col-span-1 lg:flex lg:justify-end">
           <Btn
             variant={pestana === "ruta" ? "primary" : "ghost"}
             onClick={() => setPestana("ruta")}
           >
-            Mis rutas y tareas
+            Mis rutas
           </Btn>
           <Btn
             variant={pestana === "nuevo-paciente" ? "primary" : "ghost"}
             onClick={() => setPestana("nuevo-paciente")}
           >
             <UserPlus className="h-4 w-4" />
-            Ingresar paciente
+            Nuevo paciente
           </Btn>
         </div>
       </div>
@@ -595,9 +611,9 @@ function VistaTerrenoPage() {
 
       {pestana === "ruta" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
-              Hoja de ruta designada para{" "}
+              Hoja de ruta asignada a{" "}
               <strong className="text-foreground">{trabajadorActivo}</strong>
             </p>
             <Btn
@@ -623,11 +639,11 @@ function VistaTerrenoPage() {
             return (
               <div
                 key={tarea.id}
-                className="rounded-xl border bg-card p-5 shadow-xs transition-all"
+                className="rounded-xl border bg-card p-4 sm:p-5 shadow-xs transition-all"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span className="font-semibold text-foreground">
                         Parada #{idx + 1}
                       </span>
@@ -646,7 +662,12 @@ function VistaTerrenoPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {tarea.dificilAcceso && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                        <AlertTriangle className="h-3.5 w-3.5" /> Requiere 4x4
+                      </span>
+                    )}
                     <span className="rounded-full border bg-background px-3 py-1 text-xs font-medium">
                       Cita: {tarea.confirmacion}
                     </span>
@@ -676,7 +697,8 @@ function VistaTerrenoPage() {
                   />
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                {/* Botones táctiles en grilla 2x2 en móvil y fila flexible en tablet/PC */}
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                   {(
                     [
                       "En ruta",
@@ -698,17 +720,17 @@ function VistaTerrenoPage() {
                     href={construirLinkWhatsApp(tarea)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-2 rounded-lg border bg-background px-3.5 py-2 text-sm font-medium hover:bg-muted"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border bg-background px-3.5 py-2 text-sm font-medium hover:bg-muted"
                   >
                     <MessageCircle className="h-4 w-4" />
-                    Avisar paciente
+                    WhatsApp
                   </a>
 
                   <a
                     href={mapsUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="ml-auto inline-flex items-center gap-2 rounded-lg border bg-background px-3.5 py-2 text-sm font-medium hover:bg-muted"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border bg-background px-3.5 py-2 text-sm font-medium hover:bg-muted sm:ml-auto"
                   >
                     <Navigation className="h-4 w-4" />
                     Navegar GPS
@@ -723,11 +745,11 @@ function VistaTerrenoPage() {
       {pestana === "nuevo-paciente" && (
         <form
           onSubmit={handleGuardarPaciente}
-          className="space-y-4 rounded-xl border bg-card p-6"
+          className="space-y-4 rounded-xl border bg-card p-4 sm:p-6"
         >
           <div>
             <h2 className="text-lg font-semibold">
-              Ingreso de paciente en terreno
+              Ingreso de paciente en terreno (VDI)
             </h2>
             <p className="text-sm text-muted-foreground">
               Registra pacientes captados en ronda rural o actualiza referencias
@@ -765,7 +787,7 @@ function VistaTerrenoPage() {
 
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                N° Ficha Clínica
+                N° Ficha Clínica (Rayen)
               </label>
               <input
                 type="text"
@@ -778,7 +800,7 @@ function VistaTerrenoPage() {
 
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                Sector de Portezuelo
+                Sector de Portezuelo (Mapa Oficial)
               </label>
               <select
                 value={sector}
@@ -786,8 +808,8 @@ function VistaTerrenoPage() {
                 className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
               >
                 {SECTORES_PORTEZUELO.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec}
+                  <option key={sec.nombre} value={sec.nombre}>
+                    {sec.nombre}
                   </option>
                 ))}
               </select>
@@ -808,7 +830,7 @@ function VistaTerrenoPage() {
 
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                Requerimiento clínico / insumos
+                Programa / Requerimiento clínico
               </label>
               <input
                 type="text"
@@ -833,7 +855,7 @@ function VistaTerrenoPage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-3.5">
+          <div className="flex flex-col justify-between gap-3 rounded-lg border bg-background p-3.5 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <MapPin className="h-4 w-4 text-primary" />
               <span>
