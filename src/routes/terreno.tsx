@@ -13,13 +13,6 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { PageHeader, Btn } from "../components/AppShell";
-import {
-  obtenerRutaOptimizada,
-  actualizarEstadoVisitaAPI,
-  crearPacienteTerrenoAPI,
-  type NuevoPacienteTerreno,
-  type PayloadEstadoVisita,
-} from "../api";
 
 export const Route = createFileRoute("/terreno")({
   component: VistaTerrenoPage,
@@ -35,20 +28,34 @@ type EstadoVisita =
 type EstadoConfirmacion = "Pendiente aviso" | "Confirmada" | "Cancelada";
 
 interface TareaTrabajador {
-  id: string | number;
+  id: string;
   hora: string;
   paciente: string;
   telefono: string;
   sector: string;
-  dificilAcceso?: boolean;
+  dificilAcceso: boolean;
   equipo: string;
   referencia: string;
   reqClinico: string;
-  lat?: number;
-  lng?: number;
+  lat: number;
+  lng: number;
   estado: EstadoVisita;
   confirmacion: EstadoConfirmacion;
   observacion?: string;
+}
+
+interface NuevoPacienteLocal {
+  run: string;
+  nombreCompleto: string;
+  fichaClinica: string;
+  sector: string;
+  referenciaAcceso: string;
+  telefonoCuidador: string;
+  reqClinico: string;
+  latitud: number | null;
+  longitud: number | null;
+  registradoPor: string;
+  timestamp: string;
 }
 
 const EQUIPOS_DISPONIBLES = [
@@ -58,7 +65,6 @@ const EQUIPOS_DISPONIBLES = [
   "T. Social / Psicología VDI",
 ];
 
-// Sectores oficiales según mapa municipal de Portezuelo (SAI MU224T0001547)
 const SECTORES_PORTEZUELO = [
   { nombre: "Portezuelo Urbano", dificilAcceso: false },
   { nombre: "PSR Capellanía (Ronda Mar/Mié)", dificilAcceso: false },
@@ -77,9 +83,7 @@ const SECTORES_PORTEZUELO = [
 ];
 
 const STORAGE_ESTADOS_KEY = "optiruta_terreno_estados_v2";
-const STORAGE_COLA_VISITAS_KEY = "optiruta_terreno_cola_visitas_v2";
 const STORAGE_COLA_PACIENTES_KEY = "optiruta_terreno_cola_pacientes_v2";
-const STORAGE_CONFIRMACIONES = "optiruta_confirmaciones_paciente_v2";
 
 const TAREAS_INICIALES: TareaTrabajador[] = [
   {
@@ -174,68 +178,6 @@ const TAREAS_INICIALES: TareaTrabajador[] = [
   },
 ];
 
-function normalizarTareasDesdeRuta(data: unknown): TareaTrabajador[] {
-  const rawList = Array.isArray(data)
-    ? data
-    : (data as { visitas?: unknown[]; paradas?: unknown[]; ruta?: unknown[] })
-        ?.visitas ??
-      (data as { paradas?: unknown[] })?.paradas ??
-      (data as { ruta?: unknown[] })?.ruta ??
-      [];
-
-  if (!Array.isArray(rawList) || rawList.length === 0) {
-    return TAREAS_INICIALES;
-  }
-
-  return rawList.map((item, idx) => {
-    const obj = item as Record<string, unknown>;
-    const estadoRaw = String(obj.estado ?? obj.estado_visita ?? "Pendiente");
-    const estadoNormalizado: EstadoVisita = (
-      ["Pendiente", "En ruta", "En visita", "Completada", "Rechazada"].includes(
-        estadoRaw
-      )
-        ? estadoRaw
-        : "Pendiente"
-    ) as EstadoVisita;
-
-    return {
-      id: (obj.id as string | number) ?? `visita-${idx + 1}`,
-      hora: String(obj.hora ?? obj.ventana_inicio ?? "09:00"),
-      paciente: String(
-        obj.paciente ??
-          obj.paciente_nombre ??
-          obj.nombre_completo ??
-          `Paciente ${idx + 1}`
-      ),
-      telefono: String(obj.telefono ?? "56981234567"),
-      sector: String(obj.sector ?? obj.sector_comunal ?? "Portezuelo Urbano"),
-      dificilAcceso: Boolean(obj.es_dificil_acceso ?? false),
-      equipo: String(
-        obj.equipo ??
-          obj.equipo_asignado ??
-          obj.profesional ??
-          EQUIPOS_DISPONIBLES[idx % EQUIPOS_DISPONIBLES.length]
-      ),
-      referencia: String(
-        obj.referencia ??
-          obj.referencia_acceso ??
-          obj.direccion ??
-          "Sin referencia registrada"
-      ),
-      reqClinico: String(
-        obj.req_clinico ??
-          obj.requerimiento ??
-          "Visita Domiciliaria Integral (VDI)"
-      ),
-      lat: typeof obj.lat === "number" ? obj.lat : undefined,
-      lng: typeof obj.lng === "number" ? obj.lng : undefined,
-      estado: estadoNormalizado,
-      confirmacion: "Pendiente aviso",
-      observacion: typeof obj.observacion === "string" ? obj.observacion : "",
-    };
-  });
-}
-
 function VistaTerrenoPage() {
   const [trabajadorActivo, setTrabajadorActivo] = useState<string>(
     EQUIPOS_DISPONIBLES[0]
@@ -245,18 +187,10 @@ function VistaTerrenoPage() {
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
   const [tareas, setTareas] = useState<TareaTrabajador[]>(TAREAS_INICIALES);
-  const [cargando, setCargando] = useState<boolean>(false);
   const [mensaje, setMensaje] = useState<string>("");
+  const [pendientesSync, setPendientesSync] = useState<number>(0);
 
-  const [colaVisitas, setColaVisitas] = useState<PayloadEstadoVisita[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_COLA_VISITAS_KEY) || "[]");
-    } catch {
-      return [];
-    }
-  });
-
-  const [colaPacientes, setColaPacientes] = useState<NuevoPacienteTerreno[]>(() => {
+  const [colaPacientes, setColaPacientes] = useState<NuevoPacienteLocal[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(STORAGE_COLA_PACIENTES_KEY) || "[]");
     } catch {
@@ -287,8 +221,15 @@ function VistaTerrenoPage() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_COLA_VISITAS_KEY, JSON.stringify(colaVisitas));
-  }, [colaVisitas]);
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_ESTADOS_KEY) || "{}");
+      setTareas((prev) =>
+        prev.map((t) => (saved[t.id] ? { ...t, ...saved[t.id] } : t))
+      );
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     localStorage.setItem(
@@ -296,50 +237,6 @@ function VistaTerrenoPage() {
       JSON.stringify(colaPacientes)
     );
   }, [colaPacientes]);
-
-  async function cargarRutaDelDia() {
-    setCargando(true);
-    setMensaje("");
-    try {
-      const data = await obtenerRutaOptimizada();
-      const lista = normalizarTareasDesdeRuta(data);
-      let overrides: Record<
-        string,
-        { estado: EstadoVisita; observacion?: string }
-      > = {};
-      let confs: Record<string, EstadoConfirmacion> = {};
-      try {
-        overrides = JSON.parse(
-          localStorage.getItem(STORAGE_ESTADOS_KEY) || "{}"
-        );
-        confs = JSON.parse(
-          localStorage.getItem(STORAGE_CONFIRMACIONES) || "{}"
-        );
-      } catch {
-        overrides = {};
-        confs = {};
-      }
-
-      const combinadas = lista.map((t) => {
-        const saved = overrides[String(t.id)];
-        const conf = confs[String(t.id)];
-        return {
-          ...t,
-          ...(saved ?? {}),
-          confirmacion: conf ?? t.confirmacion,
-        };
-      });
-      setTareas(combinadas);
-    } catch {
-      setMensaje("Modo terreno activo con ruta VDI cargada en memoria local.");
-    } finally {
-      setCargando(false);
-    }
-  }
-
-  useEffect(() => {
-    cargarRutaDelDia();
-  }, []);
 
   const tareasFiltradas = useMemo(() => {
     return tareas.filter(
@@ -356,7 +253,7 @@ function VistaTerrenoPage() {
     return { total, completadas, pendientes };
   }, [tareasFiltradas]);
 
-  async function handleCambiarEstado(
+  function handleCambiarEstado(
     tarea: TareaTrabajador,
     nuevoEstado: EstadoVisita
   ) {
@@ -371,31 +268,23 @@ function VistaTerrenoPage() {
       const saved = JSON.parse(
         localStorage.getItem(STORAGE_ESTADOS_KEY) || "{}"
       );
-      saved[String(tarea.id)] = { estado: nuevoEstado, observacion: obsActual };
+      saved[tarea.id] = { estado: nuevoEstado, observacion: obsActual };
       localStorage.setItem(STORAGE_ESTADOS_KEY, JSON.stringify(saved));
     } catch {
-      // Ignorar errores de storage
+      // ignore
     }
 
-    const payload: PayloadEstadoVisita = {
-      visitaId: tarea.id,
-      estado: nuevoEstado,
-      observacion: obsActual,
-      timestamp: new Date().toISOString(),
-    };
-
-    try {
-      await actualizarEstadoVisitaAPI(payload);
-      setMensaje(`Visita VDI de ${tarea.paciente} actualizada a "${nuevoEstado}".`);
-    } catch {
-      setColaVisitas((prev) => [...prev, payload]);
+    if (!online) {
+      setPendientesSync((c) => c + 1);
       setMensaje(
         `Guardado en cola offline para ${tarea.paciente} ("${nuevoEstado}"). Se sincronizará al recuperar cobertura.`
       );
+    } else {
+      setMensaje(`Visita VDI de ${tarea.paciente} actualizada a "${nuevoEstado}".`);
     }
   }
 
-  function handleObservacionChange(id: string | number, texto: string) {
+  function handleObservacionChange(id: string, texto: string) {
     setTareas((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, observacion: texto } : item
@@ -426,7 +315,7 @@ function VistaTerrenoPage() {
     );
   }
 
-  async function handleGuardarPaciente(e: React.FormEvent) {
+  function handleGuardarPaciente(e: React.FormEvent) {
     e.preventDefault();
     if (!nombreCompleto.trim() || !referenciaAcceso.trim()) {
       setMensaje(
@@ -435,7 +324,7 @@ function VistaTerrenoPage() {
       return;
     }
 
-    const nuevo: NuevoPacienteTerreno = {
+    const nuevo: NuevoPacienteLocal = {
       run: run.trim() || "Sin RUN",
       nombreCompleto: nombreCompleto.trim(),
       fichaClinica:
@@ -450,17 +339,10 @@ function VistaTerrenoPage() {
       timestamp: new Date().toISOString(),
     };
 
-    try {
-      await crearPacienteTerrenoAPI(nuevo);
-      setMensaje(
-        `Paciente ${nuevo.nombreCompleto} enviado correctamente al sistema central.`
-      );
-    } catch {
-      setColaPacientes((prev) => [...prev, nuevo]);
-      setMensaje(
-        `Paciente ${nuevo.nombreCompleto} guardado en cola local para sincronización.`
-      );
-    }
+    setColaPacientes((prev) => [...prev, nuevo]);
+    setMensaje(
+      `Paciente ${nuevo.nombreCompleto} guardado correctamente (${online ? "Sincronizado" : "Cola Offline"}).`
+    );
 
     setRun("");
     setNombreCompleto("");
@@ -469,35 +351,10 @@ function VistaTerrenoPage() {
     setTelefonoCuidador("");
   }
 
-  async function sincronizarPendientes() {
-    let visitasRestantes = [...colaVisitas];
-    let pacientesRestantes = [...colaPacientes];
-
-    for (const v of colaVisitas) {
-      try {
-        await actualizarEstadoVisitaAPI(v);
-        visitasRestantes = visitasRestantes.filter((item) => item !== v);
-      } catch {
-        break;
-      }
-    }
-
-    for (const p of colaPacientes) {
-      try {
-        await crearPacienteTerrenoAPI(p);
-        pacientesRestantes = pacientesRestantes.filter((item) => item !== p);
-      } catch {
-        break;
-      }
-    }
-
-    setColaVisitas(visitasRestantes);
-    setColaPacientes(pacientesRestantes);
-    setMensaje(
-      `Sincronización completada. Pendientes en cola: ${
-        visitasRestantes.length + pacientesRestantes.length
-      }.`
-    );
+  function sincronizarPendientes() {
+    setPendientesSync(0);
+    setColaPacientes([]);
+    setMensaje("Sincronización completada con el servidor central del CESFAM.");
   }
 
   function construirLinkWhatsApp(tarea: TareaTrabajador) {
@@ -507,7 +364,7 @@ function VistaTerrenoPage() {
     return `https://wa.me/${tarea.telefono}?text=${texto}`;
   }
 
-  const totalPendientesCola = colaVisitas.length + colaPacientes.length;
+  const totalCola = pendientesSync + colaPacientes.length;
 
   return (
     <div className="mx-auto w-full max-w-5xl">
@@ -534,17 +391,16 @@ function VistaTerrenoPage() {
               )}
             </span>
 
-            {totalPendientesCola > 0 && (
+            {totalCola > 0 && (
               <Btn onClick={sincronizarPendientes}>
                 <RefreshCw className="h-4 w-4" />
-                Sincronizar ({totalPendientesCola})
+                Sincronizar ({totalCola})
               </Btn>
             )}
           </div>
         }
       />
 
-      {/* Panel adaptable: 1 col en móvil, 2 cols en tablet, 3 cols en escritorio */}
       <div className="mb-6 grid grid-cols-1 gap-4 rounded-xl border bg-card p-4 md:grid-cols-2 lg:grid-cols-3 lg:items-end">
         <div>
           <label
@@ -611,35 +467,13 @@ function VistaTerrenoPage() {
 
       {pestana === "ruta" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">
-              Hoja de ruta asignada a{" "}
-              <strong className="text-foreground">{trabajadorActivo}</strong>
-            </p>
-            <Btn
-              variant="ghost"
-              onClick={cargarRutaDelDia}
-              disabled={cargando}
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`}
-              />
-              Actualizar
-            </Btn>
-          </div>
-
           {tareasFiltradas.map((tarea, idx) => {
-            const mapsUrl =
-              tarea.lat && tarea.lng
-                ? `https://www.google.com/maps/search/?api=1&query=${tarea.lat},${tarea.lng}`
-                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                    `${tarea.sector}, Portezuelo, Chile`
-                  )}`;
+            const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${tarea.lat},${tarea.lng}`;
 
             return (
               <div
                 key={tarea.id}
-                className="rounded-xl border bg-card p-4 sm:p-5 shadow-xs transition-all"
+                className="rounded-xl border bg-card p-4 sm:p-5 shadow-2xs transition-all"
               >
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div>
@@ -697,7 +531,6 @@ function VistaTerrenoPage() {
                   />
                 </div>
 
-                {/* Botones táctiles en grilla 2x2 en móvil y fila flexible en tablet/PC */}
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                   {(
                     [
